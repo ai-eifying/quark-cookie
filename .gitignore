@@ -1,0 +1,8 @@
+# 登录凭据和临时二维码不要提交
+quark_cookie.txt
+cookies.json
+quark_qr.png
+.venv/
+.uv-cache/
+__pycache__/
+*.pyc
