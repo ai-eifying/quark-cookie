@@ -1,8 +1,58 @@
 # quark-cookie
 
-一个用于 Linux 的简单命令行程序：使用夸克 App 扫码登录，获取夸克网盘 Cookie。
+一个简单的命令行程序：使用夸克 App 扫码登录，获取夸克网盘 Cookie。
 
-登录流程参考 [lich0821/QuarkPan](https://github.com/lich0821/QuarkPan)（MIT）的 API 扫码登录实现，但不需要安装 QuarkPan 本体，也不依赖浏览器。适合在无桌面环境的 Linux 服务器 / 容器中使用。
+登录流程参考 [lich0821/QuarkPan](https://github.com/lich0821/QuarkPan)（MIT）的 API 扫码登录实现，但不需要安装 QuarkPan 本体，也不依赖浏览器。适合在无桌面环境的 Linux 服务器 / 容器中使用，Android / Termux 版本由 GitHub Actions 自动编译。
+
+## Termux / Android 二进制
+
+Android / Termux 可执行文件由 GitHub Actions 自动编译（Go 实现，不需要在手机上安装 Python 或任何依赖）：
+
+| 产物 | 适用环境（`uname -m`） |
+| --- | --- |
+| `quark-cookie-termux-arm64` | 64 位 ARM 手机，绝大多数 Termux 设备（`aarch64`） |
+| `quark-cookie-termux-armv7` | 32 位 ARM 设备（`armv7l`） |
+| `quark-cookie-termux-x86_64` | x86_64 模拟器 / Chromebook（`x86_64`） |
+
+每次 push 到 `main` 或提交 PR 时，工作流会运行测试并构建全部架构，产物可在该次 Actions 运行的 Artifacts 中下载；推送 `v*` 标签时会自动创建 GitHub Release 并附带全部二进制和 `SHA256SUMS`：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+从 Release 或 Actions 产物下载对应文件到手机后，在 Termux 中先确认架构，再把文件复制到 `$PREFIX/bin/quark-cookie` 并赋予执行权限。Android 不允许执行共享存储里的文件，所以不要直接在 `~/storage/...` 中运行：
+
+```bash
+uname -m    # 根据输出选择上面的文件，例如 aarch64 用 arm64
+cp ~/storage/downloads/quark-cookie-termux-arm64 "$PREFIX/bin/quark-cookie"
+chmod +x "$PREFIX/bin/quark-cookie"
+quark-cookie
+```
+
+参数与 Python 版本完全一致：
+
+```bash
+quark-cookie --timeout 300
+quark-cookie --json -o - --no-ascii
+quark-cookie --no-ascii --qr-image ~/storage/pictures/quark_qr.png
+```
+
+在手机本机运行时，终端里的二维码需要另一台设备来扫；也可以让程序把二维码保存为 PNG，再用夸克 App 的“扫一扫 → 相册”选择图片（使用 `~/storage/...` 前需要先执行 `termux-setup-storage` 授权）：
+
+```bash
+termux-setup-storage
+quark-cookie --no-ascii --qr-image ~/storage/pictures/quark_qr.png
+```
+
+默认会在当前目录写入 `quark_cookie.txt`（权限 0600）和 `quark_qr.png`。标准输出只包含最终结果：
+
+```bash
+# 只取 Cookie 字符串
+COOKIE="$(quark-cookie -o - 2>/dev/null)"
+```
+
+Release 和 Artifacts 中的 `SHA256SUMS` 列出了各二进制的 SHA-256 校验和。
 
 ## 工作流程
 
@@ -13,13 +63,15 @@
 5. 用 `service_ticket` 换取 Cookie；必要时调用网盘接口补齐 `__puus`。
 6. 验证 Cookie，输出 Cookie 字符串并保存到文件（默认权限 `0600`）。
 
-## 环境要求
+## 环境要求（Python 脚本方式）
 
 - Linux
 - Python 3.8+
 - 依赖见 `requirements.txt`：`requests`、`qrcode[pil]`
 
-## 安装与运行
+使用 `dist/` 中预编译的二进制时，不需要 Python 和这些依赖。
+
+## 从 Python 源码运行
 
 ```bash
 cd quark-cookie
@@ -149,6 +201,27 @@ python3 -m pip install -r requirements.txt
 **终端二维码显示异常**
 
 使用 `--no-ascii` 并扫描保存的 PNG 图片，或减少终端字体大小 / 放大终端窗口后重试。
+
+## 自行编译二进制
+
+二进制版本用 Go 重写了同样的功能，源码在 `cmd/quark-cookie/`，只依赖 [`github.com/skip2/go-qrcode`](https://github.com/skip2/go-qrcode)，并内嵌了 Mozilla CA 根证书（`cmd/quark-cookie/assets/cacert.pem`），在 Termux 上无需系统证书即可完成 HTTPS 校验。
+
+需要 Go 1.22+：
+
+```bash
+bash scripts/build.sh          # Linux 全部架构 + Termux arm64（有 NDK 时再构建 armv7/x86_64）
+bash scripts/build.sh linux    # 仅 Linux：amd64 / arm64 / armv7
+bash scripts/build.sh termux   # 仅 Termux：arm64（+ NDK 构建 armv7 / x86_64）
+```
+
+Termux 的 arm64 版本是纯 Go 静态 PIE，不需要 NDK；armv7 和 x86_64 需要 Android NDK（cgo 外部链接）。安装 NDK 后设置 `ANDROID_NDK_HOME` 即可自动构建：
+
+```bash
+export ANDROID_NDK_HOME=$HOME/android-ndk-r27c
+bash scripts/build.sh termux
+```
+
+产物位于 `dist/`（构建产物不入库，已加入 `.gitignore`）。GitHub Actions 工作流位于 `.github/workflows/build.yml`，会运行同样的测试与构建；运行测试：`go test ./...`。
 
 ## 说明与致谢
 

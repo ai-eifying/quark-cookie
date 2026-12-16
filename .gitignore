@@ -6,3 +6,6 @@ quark_qr.png
 .uv-cache/
 __pycache__/
 *.pyc
+
+# 构建产物由 GitHub Actions 编译，不提交到仓库
+dist/
